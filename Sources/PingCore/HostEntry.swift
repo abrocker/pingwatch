@@ -1,13 +1,14 @@
 import Foundation
 
-/// How a host is checked: with an ICMP ping, or by loading a web page over HTTP(S).
+/// How a host is checked: with an ICMP ping, by loading a web page over HTTP(S),
+/// or by connecting to a TCP port (SSH, FTP …).
 public enum CheckKind: String, Codable, CaseIterable {
-    case ping, web
+    case ping, web, port
 }
 
 public struct HostEntry: Identifiable, Codable, Equatable {
     public var id = UUID()
-    /// The host or IP for a ping, the full URL for a web check.
+    /// The host or IP for a ping, the full URL for a web check, "host:port" for a port check.
     public var name: String
     public var enabled = true
     public var kind: CheckKind = .ping
@@ -34,6 +35,10 @@ public struct HostEntry: Identifiable, Codable, Equatable {
 
     /// The machine behind the entry, used for DNS and the route.
     public var hostName: String {
-        kind == .web ? (WebTarget.host(of: name) ?? name) : name
+        switch kind {
+        case .ping: return name
+        case .web: return WebTarget.host(of: name) ?? name
+        case .port: return PortTarget.parse(name, defaultPort: nil)?.host ?? name
+        }
     }
 }

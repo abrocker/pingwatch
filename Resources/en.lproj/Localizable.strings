@@ -3,9 +3,7 @@
 "15 Minuten" = "15 minutes";
 "1 Stunde" = "1 hour";
 "Alles" = "All";
-"Noch keine Hosts. Wähle oben Ping oder Web und trage eine Adresse ein." = "No hosts yet. Choose Ping or Web above and enter an address.";
 "Art der Prüfung" = "Type of check";
-"Ping prüft die Erreichbarkeit, Web lädt die Seite per HTTP/HTTPS und prüft auf Status 200" = "Ping checks reachability. Web loads the page over HTTP/HTTPS and checks for status 200.";
 "Web-Adresse, z. B. https://www.example.com" = "Web address, e.g. https://www.example.com";
 "IP oder Hostname, z. B. 192.168.1.1 oder example.com" = "IP or hostname, e.g. 192.168.1.1 or example.com";
 "Hinzufügen" = "Add";
@@ -85,3 +83,17 @@
 "Zeit" = "Time";
 "Von" = "From";
 "Bis" = "To";
+"Noch keine Hosts. Wähle oben Ping, Web oder Port und trage eine Adresse ein." = "No hosts yet. Choose Ping, Web or Port above and enter an address.";
+"Ping prüft die Erreichbarkeit, Web lädt die Seite per HTTP/HTTPS und prüft auf Status 200, Port prüft, ob ein Dienst (SSH, FTP …) Verbindungen annimmt" = "Ping checks reachability. Web loads the page over HTTP/HTTPS and checks for status 200. Port checks whether a service (SSH, FTP …) accepts connections.";
+"IP oder Hostname, z. B. 192.168.1.1 oder server:2222" = "IP or hostname, e.g. 192.168.1.1 or server:2222";
+"Port" = "Port";
+"Bekannte Dienste" = "Common services";
+"Port des Dienstes. Ein Port in der Adresse (server:2222) hat Vorrang." = "Port of the service. A port in the address (server:2222) takes precedence.";
+"Ungültig: %@ (Port 1–65535 nötig)" = "Invalid: %@ (a port from 1 to 65535 is needed)";
+"Port-Prüfung (TCP-Verbindung)" = "Port check (TCP connection)";
+"Verbindungszeit (ms)" = "Connect time (ms)";
+"Timeline · Verbindungszeit zu %@" = "Timeline · connect time to %@";
+"Standard-Abstand Port" = "Default interval, Port";
+"Port %@ offen" = "Port %@ open";
+"Host nicht erreichbar" = "Host unreachable";
+"Kein Zugriff aufs lokale Netzwerk" = "No access to the local network";

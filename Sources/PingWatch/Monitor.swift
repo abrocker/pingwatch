@@ -40,9 +40,10 @@ struct HopInfo: Identifiable {
 final class Monitor: ObservableObject {
     @Published var hosts: [HostEntry] { didSet { save(); reconcile() } }
     @Published var running: Bool { didSet { save(); reconcile() } }
-    /// Default seconds between checks for pings and for web checks; a host can have its own interval.
+    /// Default seconds between checks for pings, web checks and port checks; a host can have its own interval.
     @Published var pingInterval: Int { didSet { save() } }
     @Published var webInterval: Int { didSet { save() } }
+    @Published var portInterval: Int { didSet { save() } }
     /// Mutes the alarm sounds (PING and DOWN). Banners are not affected.
     @Published var muted: Bool { didSet { if muted { sounds.stop() }; save() } }
     @Published var banners: Bool { didSet { save(); if banners { requestNotifications() } } }
@@ -96,6 +97,7 @@ final class Monitor: ObservableObject {
         // "interval" is how earlier versions stored the single, shared interval.
         pingInterval = d.object(forKey: "pingInterval") as? Int ?? d.object(forKey: "interval") as? Int ?? 5
         webInterval = d.object(forKey: "webInterval") as? Int ?? 30
+        portInterval = d.object(forKey: "portInterval") as? Int ?? 30
         muted = d.bool(forKey: "muted")
         banners = d.object(forKey: "banners") as? Bool ?? true
         inputHistory = d.data(forKey: "inputHistory").flatMap { try? JSONDecoder().decode(InputHistory.self, from: $0) }
@@ -124,9 +126,13 @@ final class Monitor: ObservableObject {
         }
     }
 
-    /// The default seconds between checks for a Ping or a Web host.
+    /// The default seconds between checks for a Ping, Web or Port host.
     func defaultInterval(for kind: CheckKind) -> Int {
-        kind == .web ? webInterval : pingInterval
+        switch kind {
+        case .ping: return pingInterval
+        case .web: return webInterval
+        case .port: return portInterval
+        }
     }
 
     /// Seconds between two checks of the host: its own setting, else the default for its kind.
@@ -154,12 +160,18 @@ final class Monitor: ObservableObject {
 
     /// Adds entries separated by spaces, commas or newlines. For a ping, web addresses such as
     /// "https://www.example.com/page" are reduced to their host; for a web check the address becomes
-    /// a full URL ("example.com" turns into "https://example.com"). Returns the entries that were rejected.
+    /// a full URL ("example.com" turns into "https://example.com"); for a port check it becomes "host:port",
+    /// with `port` used for entries that do not name one. Returns the entries that were rejected.
     @discardableResult
-    func add(_ input: String, kind: CheckKind = .ping) -> [String] {
+    func add(_ input: String, kind: CheckKind = .ping, port: Int? = nil) -> [String] {
         var rejected: [String] = []
         for entry in input.split(whereSeparator: { $0.isWhitespace || $0 == "," }).map(String.init) {
-            let name = kind == .web ? WebTarget.normalize(entry) : HostName.extract(from: entry)
+            let name: String?
+            switch kind {
+            case .ping: name = HostName.extract(from: entry)
+            case .web: name = WebTarget.normalize(entry)
+            case .port: name = PortTarget.parse(entry, defaultPort: port)?.name
+            }
             guard let name else {
                 rejected.append(entry)
                 continue
@@ -332,6 +344,12 @@ final class Monitor: ObservableObject {
             let result = await WebChecker.check(host.name)
             return CheckOutcome(ok: result.isOK, latencyMs: result.latencyMs,
                                 statusCode: result.statusCode, detail: result.summary)
+        case .port:
+            guard let target = PortTarget.parse(host.name, defaultPort: nil) else {
+                return CheckOutcome(ok: false, latencyMs: nil, detail: String(localized: "Ungültige Adresse"))
+            }
+            let result = await PortChecker.check(host: target.host, port: target.port)
+            return CheckOutcome(ok: result.isOpen, latencyMs: result.latencyMs, detail: result.summary)
         }
     }
 
@@ -404,6 +422,7 @@ final class Monitor: ObservableObject {
         defaults.set(running, forKey: "running")
         defaults.set(pingInterval, forKey: "pingInterval")
         defaults.set(webInterval, forKey: "webInterval")
+        defaults.set(portInterval, forKey: "portInterval")
         defaults.set(try? JSONEncoder().encode(inputHistory), forKey: "inputHistory")
         defaults.set(muted, forKey: "muted")
         defaults.set(banners, forKey: "banners")

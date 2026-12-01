@@ -3,9 +3,7 @@
 "15 Minuten" = "15 Minuten";
 "1 Stunde" = "1 Stunde";
 "Alles" = "Alles";
-"Noch keine Hosts. Wähle oben Ping oder Web und trage eine Adresse ein." = "Noch keine Hosts. Wähle oben Ping oder Web und trage eine Adresse ein.";
 "Art der Prüfung" = "Art der Prüfung";
-"Ping prüft die Erreichbarkeit, Web lädt die Seite per HTTP/HTTPS und prüft auf Status 200" = "Ping prüft die Erreichbarkeit, Web lädt die Seite per HTTP/HTTPS und prüft auf Status 200";
 "Web-Adresse, z. B. https://www.example.com" = "Web-Adresse, z. B. https://www.example.com";
 "IP oder Hostname, z. B. 192.168.1.1 oder example.com" = "IP oder Hostname, z. B. 192.168.1.1 oder example.com";
 "Hinzufügen" = "Hinzufügen";
@@ -85,3 +83,17 @@
 "Zeit" = "Zeit";
 "Von" = "Von";
 "Bis" = "Bis";
+"Noch keine Hosts. Wähle oben Ping, Web oder Port und trage eine Adresse ein." = "Noch keine Hosts. Wähle oben Ping, Web oder Port und trage eine Adresse ein.";
+"Ping prüft die Erreichbarkeit, Web lädt die Seite per HTTP/HTTPS und prüft auf Status 200, Port prüft, ob ein Dienst (SSH, FTP …) Verbindungen annimmt" = "Ping prüft die Erreichbarkeit, Web lädt die Seite per HTTP/HTTPS und prüft auf Status 200, Port prüft, ob ein Dienst (SSH, FTP …) Verbindungen annimmt";
+"IP oder Hostname, z. B. 192.168.1.1 oder server:2222" = "IP oder Hostname, z. B. 192.168.1.1 oder server:2222";
+"Port" = "Port";
+"Bekannte Dienste" = "Bekannte Dienste";
+"Port des Dienstes. Ein Port in der Adresse (server:2222) hat Vorrang." = "Port des Dienstes. Ein Port in der Adresse (server:2222) hat Vorrang.";
+"Ungültig: %@ (Port 1–65535 nötig)" = "Ungültig: %@ (Port 1–65535 nötig)";
+"Port-Prüfung (TCP-Verbindung)" = "Port-Prüfung (TCP-Verbindung)";
+"Verbindungszeit (ms)" = "Verbindungszeit (ms)";
+"Timeline · Verbindungszeit zu %@" = "Timeline · Verbindungszeit zu %@";
+"Standard-Abstand Port" = "Standard-Abstand Port";
+"Port %@ offen" = "Port %@ offen";
+"Host nicht erreichbar" = "Host nicht erreichbar";
+"Kein Zugriff aufs lokale Netzwerk" = "Kein Zugriff aufs lokale Netzwerk";

@@ -2,7 +2,7 @@
 
 [English](README.md) · **Deutsch**
 
-Eine native Mac-App, die Hosts und Webseiten überwacht und sich bemerkbar macht, wenn sich etwas ändert: Ton, Systembanner und eine Oberfläche im Stil von [PingPlotter](https://www.pingplotter.com) mit Route, Latenz-Graph und Timeline.
+Eine native Mac-App, die Hosts, Webseiten und Netzwerkdienste überwacht und sich bemerkbar macht, wenn sich etwas ändert: Ton, Systembanner und eine Oberfläche im Stil von [PingPlotter](https://www.pingplotter.com) mit Route, Latenz-Graph und Timeline.
 
 Geschrieben in Swift und SwiftUI, ohne Fremdbibliotheken. Die Oberfläche nutzt Liquid Glass von macOS 26.
 
@@ -15,8 +15,9 @@ Geschrieben in Swift und SwiftUI, ohne Fremdbibliotheken. Die Oberfläche nutzt 
 **Überwachen**
 - **Ping:** IP-Adressen und Hostnamen (IPv4 und IPv6) werden per `ping` geprüft.
 - **Web:** Eine Seite wird per HTTP oder HTTPS geladen. Als „OK“ gilt ein 2xx-Status. Die App zeigt Statuscode und Ladezeit.
-- **Art der Prüfung bei der Eingabe wählbar:** Ping oder Web. Bei Web reicht `example.com`, daraus wird `https://example.com`. Bei Ping wird aus `https://www.example.com/seite` der Host `www.example.com`.
-- **Intervall pro Host:** Standardwerte für Ping (5 s) und Web (30 s) in den Einstellungen, dazu ein eigener Wert pro Host in der Tabelle.
+- **Port:** Prüft, ob ein Dienst wie SSH, FTP, Mail oder eine Datenbank Verbindungen annimmt. Die App öffnet eine TCP-Verbindung zum Port, misst die Dauer und schließt sie wieder, ohne etwas zu senden. Den Port wählst du aus einer Liste bekannter Dienste oder tippst ihn ein; `server:2222` oder `ssh://server` in der Adresse geht auch. UDP-Dienste lassen sich so nicht prüfen.
+- **Art der Prüfung bei der Eingabe wählbar:** Ping, Web oder Port. Bei Web reicht `example.com`, daraus wird `https://example.com`. Bei Ping wird aus `https://www.example.com/seite` der Host `www.example.com`.
+- **Intervall pro Host:** Standardwerte für Ping (5 s), Web (30 s) und Port (30 s) in den Einstellungen, dazu ein eigener Wert pro Host in der Tabelle.
 - **Verlauf der Eingaben:** Die letzten 50 Hosts und Web-Adressen werden gespeichert und beim Tippen vorgeschlagen.
 
 **Melden**
@@ -43,7 +44,7 @@ Hosts, Einstellungen, die Auswahl und die Eingabe-Historie bleiben nach einem Ne
 
 ## Download und Installation
 
-Die fertige App gibt es auf der [Releases-Seite](https://github.com/abrocker/pingwatch/releases/latest) als ZIP-Datei (`PingWatch-1.1.0.zip`). Sie läuft auf Apple-Silicon- und Intel-Macs mit **macOS 26 oder neuer**.
+Die fertige App gibt es auf der [Releases-Seite](https://github.com/abrocker/pingwatch/releases/latest) als ZIP-Datei (`PingWatch-1.2.0.zip`). Sie läuft auf Apple-Silicon- und Intel-Macs mit **macOS 26 oder neuer**.
 
 1. Die ZIP-Datei laden und per Doppelklick entpacken. Danach `PingWatch.app` in den Ordner **Programme** ziehen.
 2. `PingWatch` per Doppelklick starten. macOS zeigt beim ersten Mal eine Warnung, dass die App nicht geöffnet werden kann, weil der Entwickler nicht überprüft werden konnte. Das ist erwartbar (siehe unten). Schließe die Meldung.
@@ -56,7 +57,7 @@ Statt Schritt 2 und 3 geht es auch im Terminal. Der Befehl entfernt die Download
 xattr -dr com.apple.quarantine /Applications/PingWatch.app
 ```
 
-**Warum die Warnung?** Die App ist nur ad hoc signiert, nicht mit einer Apple-Developer-ID signiert und notarisiert. Dafür wäre ein kostenpflichtiges Apple-Entwicklerkonto nötig. Wenn du der Datei nicht traust, vergleiche die Prüfsumme (`shasum -a 256 PingWatch-1.1.0.zip`) mit der Angabe auf der Releases-Seite oder baue die App aus dem Quellcode.
+**Warum die Warnung?** Die App ist nur ad hoc signiert, nicht mit einer Apple-Developer-ID signiert und notarisiert. Dafür wäre ein kostenpflichtiges Apple-Entwicklerkonto nötig. Wenn du der Datei nicht traust, vergleiche die Prüfsumme (`shasum -a 256 PingWatch-1.2.0.zip`) mit der Angabe auf der Releases-Seite oder baue die App aus dem Quellcode.
 
 ## Aus dem Quellcode bauen
 
@@ -80,15 +81,16 @@ swift test
 
 ## Bedienung
 
-1. Oben **Ping** oder **Web** wählen, Adresse eintragen, mit Enter oder **Hinzufügen** bestätigen. Mehrere Einträge lassen sich mit Leerzeichen oder Komma trennen.
+1. Oben **Ping**, **Web** oder **Port** wählen (bei Port auch die Portnummer festlegen), Adresse eintragen, mit Enter oder **Hinzufügen** bestätigen. Mehrere Einträge lassen sich mit Leerzeichen oder Komma trennen.
 2. In der Tabelle einen Host anklicken: Darunter erscheinen Route und Timeline.
-3. In der Route einen Hop anklicken, um dessen Timeline zu sehen. Die Zeile „Round Trip“ ist das Ziel selbst, bei Web-Hosts die HTTP-Ladezeit.
+3. In der Route einen Hop anklicken, um dessen Timeline zu sehen. Die Zeile „Round Trip“ ist das Ziel selbst, bei Web-Hosts die HTTP-Ladezeit und bei Port-Prüfungen die Verbindungszeit.
 4. Das Zahnrad öffnet die Einstellungen: Standard-Intervalle, Töne, Wiederholungen, Fehlversuche bis DOWN und die Systembanner.
 
 ## Wie es funktioniert
 
 - **Ping** ruft `/sbin/ping` auf (`ping6` bei IPv6), mit einer Zeitüberschreitung von zwei Sekunden.
 - **Web** lädt die Seite per `URLSession` (GET, Weiterleitungen werden verfolgt, Zeitüberschreitung 10 s). Jede Prüfung baut eine neue Verbindung auf, sodass DNS- und TLS-Zeit in der Ladezeit stecken. Geladen wird nur das HTML, keine Bilder oder Skripte.
+- **Port** öffnet eine TCP-Verbindung mit Apples Network-Framework (Zeitüberschreitung 5 s, DNS-Zeit enthalten). Eine abgelehnte Verbindung zählt sofort als Fehlversuch.
 - **Route** nutzt `/usr/sbin/traceroute`. Der Hop-Bereich wird in kleine Teile zerlegt, die gleichzeitig laufen. Die Messung dauert dadurch meist ein bis drei Sekunden statt bis zu 20. Gemessen wird nur für den gerade gewählten Host. Router, die nicht auf Traceroute antworten, erscheinen als „keine Antwort“. Das ist normal und bedeutet nicht, dass die Verbindung gestört ist.
 - **Oberfläche** wird höchstens viermal pro Sekunde aktualisiert, auch wenn viele Hosts gleichzeitig messen. Diagramme zeichnen höchstens etwa 400 Punkte, die Mini-Verläufe in der Tabelle sind eine einfache Canvas-Zeichnung.
 
@@ -101,7 +103,7 @@ Resources/              Info.plist, AppIcon.icns, en.lproj und de.lproj (Texte)
 tools/make_icon.swift   erzeugt das App-Icon
 tools/make_release.sh   baut die Release-ZIP
 Sources/
-  PingCore/             Logik ohne Oberfläche: Ping, Traceroute, Web-Prüfung,
+  PingCore/             Logik ohne Oberfläche: Ping, Traceroute, Web- und Port-Prüfung,
                         Statuswechsel, Statistik, Historie (mit Unit-Tests)
   PingWatch/            SwiftUI-App: Oberfläche, Monitor, Töne, Banner
 Tests/PingCoreTests/    Unit-Tests für PingCore
@@ -111,7 +113,8 @@ Tests/PingCoreTests/    Unit-Tests für PingCore
 
 - Die App läuft **ohne App-Sandbox**, weil sie `ping` und `traceroute` als Programme startet.
 - Für Web-Prüfungen per `http://` erlaubt die Info.plist unverschlüsselte Verbindungen (`NSAllowsArbitraryLoads`).
-- Fremde Webseiten solltest du nicht im Sekundentakt abrufen. Der Standard für Web ist deshalb 30 Sekunden.
+- Fremde Webseiten und Dienste solltest du nicht im Sekundentakt abrufen. Der Standard für Web und Port ist deshalb 30 Sekunden. Server, die zum Beispiel mit fail2ban geschützt sind, sperren deine Adresse möglicherweise, wenn du dich sehr oft mit SSH verbindest, ohne dich anzumelden.
+- Bei Geräten im lokalen Netzwerk fragt macOS möglicherweise, ob PingWatch sie finden darf. Ohne diese Erlaubnis schlagen die Prüfungen fehl.
 - Die gespeicherten Daten liegen in den Benutzereinstellungen unter `local.pingwatch.app`. Zurücksetzen geht mit:
 
   ```bash

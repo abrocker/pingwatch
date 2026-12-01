@@ -5,6 +5,17 @@ func formatMs(_ value: Double?) -> String {
     value.map { String(format: "%.0f ms", $0) } ?? "–"
 }
 
+extension CheckKind {
+    /// The SF Symbol shown for this kind of check.
+    var symbol: String {
+        switch self {
+        case .ping: return "dot.radiowaves.left.and.right"
+        case .web: return "globe"
+        case .port: return "powerplug"
+        }
+    }
+}
+
 /// A rounded Liquid Glass panel.
 struct GlassCard: ViewModifier {
     var padding: CGFloat = 14
@@ -28,6 +39,7 @@ struct ContentView: View {
     @State private var error: String?
     @State private var showSettings = false
     @AppStorage("newKind") private var newKind = CheckKind.ping.rawValue
+    @AppStorage("newPort") private var newPort = "22"
 
     private var kind: CheckKind { CheckKind(rawValue: newKind) ?? .ping }
 
@@ -39,7 +51,7 @@ struct ContentView: View {
         VStack(spacing: 12) {
             toolbar
             if monitor.hosts.isEmpty {
-                Text("Noch keine Hosts. Wähle oben Ping oder Web und trage eine Adresse ein.")
+                Text("Noch keine Hosts. Wähle oben Ping, Web oder Port und trage eine Adresse ein.")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding()
@@ -57,7 +69,7 @@ struct ContentView: View {
             }
         }
         .padding(14)
-        .frame(minWidth: 940, minHeight: 820)
+        .frame(minWidth: 1040, minHeight: 820)
         .background {
             LinearGradient(colors: [.blue.opacity(0.22), .teal.opacity(0.10), .clear],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -72,19 +84,18 @@ struct ContentView: View {
             GlassEffectContainer(spacing: 10) {
                 HStack(spacing: 10) {
                     Picker("Art der Prüfung", selection: $newKind) {
-                        Label("Ping", systemImage: "dot.radiowaves.left.and.right").tag(CheckKind.ping.rawValue)
-                        Label("Web", systemImage: "globe").tag(CheckKind.web.rawValue)
+                        Label("Ping", systemImage: CheckKind.ping.symbol).tag(CheckKind.ping.rawValue)
+                        Label("Web", systemImage: CheckKind.web.symbol).tag(CheckKind.web.rawValue)
+                        Label("Port", systemImage: CheckKind.port.symbol).tag(CheckKind.port.rawValue)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .fixedSize()
-                    .help("Ping prüft die Erreichbarkeit, Web lädt die Seite per HTTP/HTTPS und prüft auf Status 200")
+                    .help("Ping prüft die Erreichbarkeit, Web lädt die Seite per HTTP/HTTPS und prüft auf Status 200, Port prüft, ob ein Dienst (SSH, FTP …) Verbindungen annimmt")
 
                     HStack(spacing: 8) {
                         Image(systemName: "plus.circle.fill").foregroundStyle(.secondary)
-                        TextField(kind == .web ? LocalizedStringKey("Web-Adresse, z. B. https://www.example.com")
-                                               : LocalizedStringKey("IP oder Hostname, z. B. 192.168.1.1 oder example.com"),
-                                  text: $input)
+                        TextField(inputPrompt, text: $input)
                             .textFieldStyle(.plain)
                             .onSubmit(add)
                             .textInputSuggestions {
@@ -92,6 +103,7 @@ struct ContentView: View {
                                     Text(entry).textInputCompletion(entry)
                                 }
                             }
+                        if kind == .port { portField }
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
@@ -99,6 +111,7 @@ struct ContentView: View {
 
                     Button("Hinzufügen", action: add)
                         .buttonStyle(.glassProminent)
+                        .fixedSize()
                         .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty)
 
                     Menu {
@@ -107,7 +120,7 @@ struct ContentView: View {
                                 newKind = item.kind.rawValue
                                 input = item.text
                             } label: {
-                                Label(item.text, systemImage: item.kind == .web ? "globe" : "dot.radiowaves.left.and.right")
+                                Label(item.text, systemImage: item.kind.symbol)
                             }
                         }
                     } label: {
@@ -133,6 +146,7 @@ struct ContentView: View {
 
                     Toggle("Aktiv", isOn: $monitor.running)
                         .toggleStyle(.switch)
+                        .fixedSize()
                         .padding(.horizontal, 14)
                         .padding(.vertical, 6)
                         .glassEffect(.regular, in: .capsule)
@@ -161,9 +175,53 @@ struct ContentView: View {
         }
     }
 
+    private var inputPrompt: LocalizedStringKey {
+        switch kind {
+        case .ping: return "IP oder Hostname, z. B. 192.168.1.1 oder example.com"
+        case .web: return "Web-Adresse, z. B. https://www.example.com"
+        case .port: return "IP oder Hostname, z. B. 192.168.1.1 oder server:2222"
+        }
+    }
+
+    /// The port for new port checks, at the end of the input field: typed in, or picked from the
+    /// list of common services.
+    private var portField: some View {
+        HStack(spacing: 4) {
+            Divider().frame(height: 16).padding(.trailing, 4)
+            Text(verbatim: ":").foregroundStyle(.secondary)
+            TextField("Port", text: $newPort)
+                .textFieldStyle(.plain)
+                .monospacedDigit()
+                .frame(width: 42)
+                .onSubmit(add)
+            Menu {
+                ForEach(PortService.common, id: \.port) { service in
+                    Button { newPort = String(service.port) } label: {
+                        Text(verbatim: "\(service.name) (\(service.port))")
+                    }
+                }
+            } label: {
+                Image(systemName: "chevron.down")
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.borderless)
+            .fixedSize()
+            .help("Bekannte Dienste")
+        }
+        .help("Port des Dienstes. Ein Port in der Adresse (server:2222) hat Vorrang.")
+    }
+
     private func add() {
-        let rejected = monitor.add(input, kind: kind)
-        error = rejected.isEmpty ? nil : String(localized: "Ungültig: \(rejected.joined(separator: ", "))")
+        guard !input.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        let rejected = monitor.add(input, kind: kind, port: Int(newPort.trimmingCharacters(in: .whitespaces)))
+        if rejected.isEmpty {
+            error = nil
+        } else {
+            let list = rejected.joined(separator: ", ")
+            error = kind == .port ? String(localized: "Ungültig: \(list) (Port 1–65535 nötig)")
+                                  : String(localized: "Ungültig: \(list)")
+        }
         input = rejected.joined(separator: " ")
     }
 
@@ -174,10 +232,13 @@ struct ContentView: View {
             TableColumn("Host") { host in
                 HStack(spacing: 8) {
                     Circle().fill(color(for: host)).frame(width: 10, height: 10)
-                    Image(systemName: host.kind == .web ? "globe" : "dot.radiowaves.left.and.right")
+                    Image(systemName: host.kind.symbol)
                         .foregroundStyle(.secondary)
-                        .help(host.kind == .web ? LocalizedStringKey("Web-Prüfung (HTTP/HTTPS)") : LocalizedStringKey("Ping"))
+                        .help(kindHelp(host.kind))
                     Text(host.name).font(.system(.body, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                    if let service = serviceName(of: host) {
+                        Text(verbatim: service).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
             .width(min: 180, ideal: 260)
@@ -247,6 +308,20 @@ struct ContentView: View {
         .help("Abstand zwischen zwei Prüfungen dieses Hosts")
     }
 
+    private func kindHelp(_ kind: CheckKind) -> LocalizedStringKey {
+        switch kind {
+        case .ping: return "Ping"
+        case .web: return "Web-Prüfung (HTTP/HTTPS)"
+        case .port: return "Port-Prüfung (TCP-Verbindung)"
+        }
+    }
+
+    /// "SSH", "FTP" … for a port check on a well-known port.
+    private func serviceName(of host: HostEntry) -> String? {
+        guard host.kind == .port, let target = PortTarget.parse(host.name, defaultPort: nil) else { return nil }
+        return PortService.name(for: target.port)
+    }
+
     private func durationLabel(_ seconds: Int) -> String {
         seconds >= 60 && seconds % 60 == 0 ? "\(seconds / 60) min" : "\(seconds) s"
     }
@@ -276,7 +351,7 @@ struct StatusCodeText: View {
     let status: HostStatus?
 
     var body: some View {
-        if host.kind == .ping {
+        if host.kind != .web {
             Text("–").foregroundStyle(.secondary)
         } else if let code = status?.statusCode {
             Text("\(code)").monospacedDigit().foregroundStyle((200..<300).contains(code) ? .green : .red)
@@ -328,14 +403,15 @@ struct HostDetail: View {
                             Text("→ \(address)").font(.system(.body, design: .monospaced)).foregroundStyle(.secondary)
                         }
                         stateBadge(for: host)
-                        if host.kind == .web, host.enabled, monitor.running, let detail = monitor.status[host.id]?.detail {
-                            webBadge(detail: detail, code: monitor.status[host.id]?.statusCode)
+                        // Port checks have no status code: their state decides the colour.
+                        if host.kind != .ping, host.enabled, monitor.running, let status = monitor.status[host.id],
+                           let detail = status.detail {
+                            detailBadge(detail, healthy: healthy(host, status))
                         }
                         Spacer()
                         legend
                     }
-                    TraceGraph(hostID: id, selectedHop: $selectedHop,
-                               roundTripLabel: host.kind == .web ? String(localized: "HTTP-Ladezeit (ms)") : String(localized: "Round Trip (ms)"))
+                    TraceGraph(hostID: id, selectedHop: $selectedHop, roundTripLabel: roundTripLabel(host.kind))
                 }
                 .glassCard()
                 .frame(maxHeight: .infinity)
@@ -393,10 +469,21 @@ struct HostDetail: View {
             .onTapGesture(count: 2) { timelineCollapsed.toggle() }
     }
 
+    private func roundTripLabel(_ kind: CheckKind) -> String {
+        switch kind {
+        case .ping: return String(localized: "Round Trip (ms)")
+        case .web: return String(localized: "HTTP-Ladezeit (ms)")
+        case .port: return String(localized: "Verbindungszeit (ms)")
+        }
+    }
+
     private func timelineTitle(host: HostEntry, hop: HopInfo?) -> String {
         guard let hop else {
-            return host.kind == .web ? String(localized: "Timeline · Ladezeit von \(host.name)")
-                                     : String(localized: "Timeline · \(host.name) (Round Trip)")
+            switch host.kind {
+            case .ping: return String(localized: "Timeline · \(host.name) (Round Trip)")
+            case .web: return String(localized: "Timeline · Ladezeit von \(host.name)")
+            case .port: return String(localized: "Timeline · Verbindungszeit zu \(host.name)")
+            }
         }
         return String(localized: "Timeline · Hop \(hop.hop) · \(hop.address ?? String(localized: "keine Antwort"))")
     }
@@ -418,10 +505,14 @@ struct HostDetail: View {
             .glassEffect(.regular.tint(color.opacity(0.4)), in: .capsule)
     }
 
-    /// "HTTP 200 OK" in green, anything else (other status, timeout, TLS error …) in red.
-    private func webBadge(detail: String, code: Int?) -> some View {
-        let healthy = code.map { (200..<300).contains($0) } ?? false
-        return Text(detail)
+    /// A web check is healthy with a 2xx status, a port check when the connection was established.
+    private func healthy(_ host: HostEntry, _ status: HostStatus) -> Bool {
+        host.kind == .web ? status.statusCode.map { (200..<300).contains($0) } ?? false : status.latencyMs != nil
+    }
+
+    /// "HTTP 200 OK" or "Port 22 offen" in green, a failure (other status, timeout, refused …) in red.
+    private func detailBadge(_ detail: String, healthy: Bool) -> some View {
+        Text(detail)
             .font(.caption.weight(.semibold))
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
@@ -470,6 +561,10 @@ struct SettingsView: View {
             GridRow {
                 Text("Standard-Abstand Web")
                 Stepper("\(monitor.webInterval) s", value: $monitor.webInterval, in: 1...3600)
+            }
+            GridRow {
+                Text("Standard-Abstand Port")
+                Stepper("\(monitor.portInterval) s", value: $monitor.portInterval, in: 1...3600)
             }
             GridRow {
                 Text("PING (erreichbar)")

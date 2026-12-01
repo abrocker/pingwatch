@@ -1,4 +1,5 @@
 import XCTest
+import Network
 @testable import PingCore
 
 final class StateTrackerTests: XCTestCase {
@@ -337,5 +338,107 @@ final class InputHistoryTests: XCTestCase {
         history.record("1.1.1.1", kind: .ping)
         let decoded = try JSONDecoder().decode(InputHistory.self, from: JSONEncoder().encode(history))
         XCTAssertEqual(decoded, history)
+    }
+}
+
+final class PortTargetTests: XCTestCase {
+    private func name(_ input: String, _ port: Int? = 22) -> String? {
+        PortTarget.parse(input, defaultPort: port)?.name
+    }
+
+    func testHostTakesThePortFromTheField() {
+        XCTAssertEqual(name("example.com"), "example.com:22")
+        XCTAssertEqual(name("192.168.1.1", 3389), "192.168.1.1:3389")
+    }
+
+    func testPortInTheAddressWins() {
+        XCTAssertEqual(name("example.com:2222"), "example.com:2222")
+        XCTAssertEqual(name("ssh://admin@example.com:2200/path"), "example.com:2200")
+    }
+
+    func testSchemeNamesThePort() {
+        XCTAssertEqual(name("ssh://example.com", nil), "example.com:22")
+        XCTAssertEqual(name("FTP://files.example.com/pub", 22), "files.example.com:21")
+        XCTAssertEqual(name("https://example.com", nil), "example.com:443")
+        XCTAssertEqual(name("foo://example.com", 8080), "example.com:8080")
+    }
+
+    func testIPv6() {
+        XCTAssertEqual(name("::1"), "[::1]:22")
+        XCTAssertEqual(name("[2001:db8::1]:443"), "[2001:db8::1]:443")
+        XCTAssertEqual(name("[2001:db8::1]"), "[2001:db8::1]:22")
+        XCTAssertEqual(PortTarget.parse("[::1]:80", defaultPort: nil)?.host, "::1")
+    }
+
+    func testRejectsMissingOrInvalidPorts() {
+        XCTAssertNil(name("example.com", nil))
+        XCTAssertNil(name("example.com", 0))
+        XCTAssertNil(name("example.com", 70000))
+        XCTAssertNil(name("example.com:0"))
+        XCTAssertNil(name("example.com:65536"))
+        XCTAssertNil(name("example.com:ssh"))
+        XCTAssertNil(name("example.com:"))
+        XCTAssertNil(name("-x"))
+        XCTAssertNil(name(""))
+    }
+
+    func testHostEntryUsesTheHostForDNSAndRoute() throws {
+        let entry = HostEntry(name: "[::1]:22", kind: .port)
+        XCTAssertEqual(entry.hostName, "::1")
+        XCTAssertEqual(HostEntry(name: "example.com:21", kind: .port).hostName, "example.com")
+        let decoded = try JSONDecoder().decode([HostEntry].self, from: JSONEncoder().encode([entry]))
+        XCTAssertEqual(decoded, [entry])
+    }
+
+    func testServiceNames() {
+        XCTAssertEqual(PortService.name(for: 22), "SSH")
+        XCTAssertEqual(PortService.name(for: 21), "FTP")
+        XCTAssertNil(PortService.name(for: 12345))
+    }
+}
+
+final class PortCheckerTests: XCTestCase {
+    func testOpenPort() async throws {
+        let listener = try NWListener(using: .tcp, on: .any)
+        listener.newConnectionHandler = { $0.cancel() }
+        let ready = expectation(description: "listener ready")
+        listener.stateUpdateHandler = { if case .ready = $0 { ready.fulfill() } }
+        listener.start(queue: .global())
+        defer { listener.cancel() }
+        await fulfillment(of: [ready], timeout: 5)
+        let port = try XCTUnwrap(listener.port?.rawValue)
+
+        let result = await PortChecker.check(host: "127.0.0.1", port: Int(port))
+        XCTAssertTrue(result.isOpen, result.error ?? "")
+        XCTAssertNotNil(result.latencyMs)
+        XCTAssertNil(result.error)
+    }
+
+    func testClosedPortFailsAtOnce() async {
+        let started = Date()
+        let result = await PortChecker.check(host: "127.0.0.1", port: 1, timeout: 5)
+        XCTAssertFalse(result.isOpen)
+        XCTAssertNil(result.latencyMs)
+        XCTAssertNotNil(result.error)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 3)
+    }
+
+    func testUnknownHostFails() async {
+        let result = await PortChecker.check(host: "does-not-exist.invalid", port: 22, timeout: 5)
+        XCTAssertFalse(result.isOpen)
+        XCTAssertNotNil(result.error)
+    }
+
+    func testSilentTargetTimesOut() async {
+        // 192.0.2.0/24 is reserved for documentation: nothing answers there.
+        let started = Date()
+        let result = await PortChecker.check(host: "192.0.2.1", port: 22, timeout: 1)
+        XCTAssertFalse(result.isOpen)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 3)
+    }
+
+    func testInvalidInput() async {
+        let result = await PortChecker.check(host: "127.0.0.1", port: 0)
+        XCTAssertFalse(result.isOpen)
     }
 }
